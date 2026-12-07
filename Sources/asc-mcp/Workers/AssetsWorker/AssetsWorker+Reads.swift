@@ -159,8 +159,10 @@ extension AssetsWorker {
             state = experiment.state
         case .appEventLocalization:
             let event = try await resource(parentID.type, parentID.id)
-            let members = try await all("/v1/apps/\(try ASCPathSegment.encode(appID))/appEvents", query: ["filter[id]": event.id], type: "appEvents")
-            guard members.count == 1, members.first?.id == event.id else { throw AssetLibraryError("Event does not belong to this app") }
+            // Live App Store Connect ignores filter[id] on /v1/apps/{id}/appEvents and may omit it from links.next.
+            let members = try await all("/v1/apps/\(try ASCPathSegment.encode(appID))/appEvents", type: "appEvents")
+            let matches = members.filter { $0.id == event.id }
+            guard matches.count == 1 else { throw AssetLibraryError("Event does not belong to this app") }
             checked.append(event)
             owner = AssetLibraryResourceID(type: "apps", id: appID)
             state = event.attributes?["eventState"]?.stringValue
