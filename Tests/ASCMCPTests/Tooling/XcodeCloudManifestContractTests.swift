@@ -316,11 +316,11 @@ struct XcodeCloudManifestContractTests {
 
         let pin = try #require(manifest.index.optionalInputCoveragePin)
         #expect(pin.total == 4_572)
-        #expect(pin.bound == 1_378)
+        #expect(pin.bound == 1_373)
         #expect(pin.internalControl == 40)
-        #expect(pin.intentionallyOmitted == 3_154)
+        #expect(pin.intentionallyOmitted == 3_159)
         #expect(pin.unclassified == 0)
-        #expect(pin.identitySHA256 == "dd8022417e16071bda04360c9a2fdb398385f8f8d92c2da9853455db980a25e2")
+        #expect(pin.identitySHA256 == "9f4372702e5fe09246d20e26414f938753b48d74073639cee4e7df3faa8f0d56")
     }
 
     @Test("selected projections distinguish relationship self from related URLs")

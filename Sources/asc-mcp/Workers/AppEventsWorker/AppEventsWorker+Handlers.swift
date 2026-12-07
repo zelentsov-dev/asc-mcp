@@ -29,7 +29,8 @@ extension AppEventsWorker {
             ) {
                 queryParams["filter[eventState]"] = states.joined(separator: ",")
             }
-            if let eventIDs = try stringList(arguments["event_ids"], field: "event_ids") {
+            let eventIDs = try stringList(arguments["event_ids"], field: "event_ids")
+            if let eventIDs {
                 queryParams["filter[id]"] = eventIDs.joined(separator: ",")
             }
             if let includes = try stringList(
@@ -65,7 +66,22 @@ extension AppEventsWorker {
                 )
             }
 
-            let events = response.data.map { formatAppEvent($0) }
+            // Live App Store Connect ignores filter[id] on /v1/apps/{id}/appEvents and returns all events.
+            // Keep sending filter[id] and enforcing PaginationScope.strict for next_url continuations, then
+            // filter both initial and continuation pages client-side so unrequested events, their localizations,
+            // and unfiltered server totals do not leak into the response.
+            let filteredEvents: [ASCAppEvent]
+            let wasFilteredClientSide: Bool
+            if let eventIDs {
+                let requestedIDs = Set(eventIDs)
+                filteredEvents = response.data.filter { requestedIDs.contains($0.id) }
+                wasFilteredClientSide = filteredEvents.count != response.data.count
+            } else {
+                filteredEvents = response.data
+                wasFilteredClientSide = false
+            }
+
+            let events = filteredEvents.map { formatAppEvent($0) }
 
             var result: [String: Any] = [
                 "success": true,
@@ -75,10 +91,13 @@ extension AppEventsWorker {
             if let next = response.links?.next {
                 result["next_url"] = next
             }
-            if let total = response.meta?.paging?.total {
+            if !wasFilteredClientSide, let total = response.meta?.paging?.total {
                 result["total"] = total
             }
-            appendIncludedResources(response.included, to: &result)
+            let included = wasFilteredClientSide
+                ? filterIncludedResources(response.included, for: filteredEvents)
+                : response.included
+            appendIncludedResources(included, to: &result)
 
             return MCPResult.jsonObject(result)
 
@@ -961,6 +980,32 @@ extension AppEventsWorker {
             ]
         )
         return errors
+    }
+
+    private func filterIncludedResources(
+        _ included: [ASCAppEventIncludedResource]?,
+        for events: [ASCAppEvent]
+    ) -> [ASCAppEventIncludedResource]? {
+        guard let included else { return nil }
+        let eventIDs = Set(events.map(\.id))
+        let localizationIDs = Set(
+            events.flatMap { event in
+                (event.relationships?.localizations?.data ?? [])
+                    .filter { $0.type == "appEventLocalizations" }
+                    .map(\.id)
+            }
+        )
+        return included.filter { resource in
+            switch resource {
+            case .localization(let localization):
+                if let parent = localization.relationships?.appEvent?.data {
+                    return parent.type == "appEvents" && eventIDs.contains(parent.id)
+                }
+                return localizationIDs.contains(localization.id)
+            case .unknown:
+                return true
+            }
+        }
     }
 
     private func appendIncludedResources(

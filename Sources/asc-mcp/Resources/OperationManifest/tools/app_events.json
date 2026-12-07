@@ -453,7 +453,8 @@
           {
             "outputField": "total",
             "operationId": "apps_appEvents_getToManyRelated",
-            "jsonPointer": "/meta/paging/total"
+            "jsonPointer": "/meta/paging/total",
+            "localRole": "Forward Apple's paging total when no unrequested events were filtered out client-side for event_ids; omit unfiltered server totals."
           },
           {
             "outputField": "included_localizations",
@@ -467,7 +468,7 @@
           }
         ]
       },
-      "note": "Current related collection with multi-value state and ID filters, include, bounded nested pagination, paging totals, current event fields, relationship IDs, and included localization projections; partial only because the tool has no outputSchema."
+      "note": "Current related collection with multi-value state and ID filters (plus client-side event_ids and included-localization fallback filtering when Apple ignores filter[id]), include, bounded nested pagination, paging totals, current event fields, relationship IDs, and included localization projections; partial only because the tool has no outputSchema."
     },
     {
       "tool": "app_events_list_localizations",

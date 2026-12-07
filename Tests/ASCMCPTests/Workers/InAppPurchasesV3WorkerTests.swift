@@ -176,7 +176,7 @@ struct InAppPurchasesV3WorkerTests {
                 {
                   "type": "inAppPurchasePrices",
                   "id": "price-future",
-                  "attributes": {"startDate": "2026-12-01", "manual": false},
+                  "attributes": {"startDate": "2099-12-01", "manual": false},
                   "relationships": {
                     "territory": {"data": {"type": "territories", "id": "USA"}},
                     "inAppPurchasePricePoint": {"data": {"type": "inAppPurchasePricePoints", "id": "iap-pp-future"}}
