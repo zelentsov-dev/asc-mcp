@@ -366,6 +366,189 @@ struct AppEventsWorkerContractTests {
         #expect(result.isError == true)
         #expect(await transport.requestCount() == 0)
     }
+
+    @Test("client-side event_ids filtering strips unrequested events, localizations, and unfiltered totals")
+    func clientSideEventIDsFiltering() async throws {
+        let transport = TestHTTPTransport(responses: [
+            .init(statusCode: 200, body: """
+            {
+              "data":[
+                {
+                  "type":"appEvents",
+                  "id":"event-1",
+                  "attributes":{"referenceName":"Launch","eventState":"DRAFT"},
+                  "relationships":{"localizations":{"data":[{"type":"appEventLocalizations","id":"loc-1"}]}}
+                },
+                {
+                  "type":"appEvents",
+                  "id":"event-2",
+                  "attributes":{"referenceName":"Past Event","eventState":"PAST"},
+                  "relationships":{"localizations":{"data":[{"type":"appEventLocalizations","id":"loc-2"}]}}
+                }
+              ],
+              "included":[
+                {"type":"appEventLocalizations","id":"loc-1","attributes":{"locale":"en-US","name":"Launch"}},
+                {"type":"appEventLocalizations","id":"loc-2","attributes":{"locale":"en-US","name":"Past Event"}}
+              ],
+              "meta":{"paging":{"total":2,"limit":25}}
+            }
+            """)
+        ])
+        let worker = try await appEventsContractWorker(transport: transport)
+
+        let result = try await worker.handleTool(CallTool.Parameters(
+            name: "app_events_list",
+            arguments: [
+                "app_id": .string("app-1"),
+                "event_ids": .array([.string("event-1")]),
+                "include": .string("localizations")
+            ]
+        ))
+
+        #expect(result.isError != true)
+        let request = try #require(await transport.recordedRequests().first)
+        let query = try appEventsContractQuery(request)
+        #expect(query["filter[id]"] == "event-1")
+
+        let payload = try appEventsContractObject(result.structuredContent)
+        #expect(payload["count"] == .int(1))
+        #expect(payload["total"] == nil)
+        let events = try appEventsContractArray(payload["app_events"])
+        #expect(events.count == 1)
+        #expect(try appEventsContractObject(events.first)["id"]?.stringValue == "event-1")
+        let localizations = try appEventsContractArray(payload["included_localizations"])
+        #expect(localizations.count == 1)
+        #expect(try appEventsContractObject(localizations.first)["id"]?.stringValue == "loc-1")
+    }
+
+    @Test("client-side event_ids filtering supports localization appEvent linkage, unknown includes, empty matches, and next_url continuations")
+    func clientSideEventIDsFilteringEdgeCases() async throws {
+        let page2URL = "https://api.example.test/v1/apps/app-1/appEvents?cursor=page2&include=localizations&limit=25&filter%5Bid%5D=event-1"
+        let transport = TestHTTPTransport(responses: [
+            // 1. Localization matched via relationships.appEvent, unknown included item preserved, next_url forwarded
+            .init(statusCode: 200, body: """
+            {
+              "data":[
+                {"type":"appEvents","id":"event-1","attributes":{"referenceName":"Draft","eventState":"DRAFT"}},
+                {"type":"appEvents","id":"event-2","attributes":{"referenceName":"Past","eventState":"PAST"}}
+              ],
+              "included":[
+                {
+                  "type":"appEventLocalizations",
+                  "id":"loc-1",
+                  "attributes":{"locale":"en-US","name":"Draft"},
+                  "relationships":{"appEvent":{"data":{"type":"appEvents","id":"event-1"}}}
+                },
+                {
+                  "type":"appEventLocalizations",
+                  "id":"loc-2",
+                  "attributes":{"locale":"en-US","name":"Past"},
+                  "relationships":{"appEvent":{"data":{"type":"appEvents","id":"event-2"}}}
+                },
+                {"type":"appEventExtras","id":"extra-1"}
+              ],
+              "links":{
+                "self":"https://api.example.test/v1/apps/app-1/appEvents?include=localizations&limit=25&filter%5Bid%5D=event-1",
+                "next":"\(page2URL)"
+              },
+              "meta":{"paging":{"total":5,"limit":25}}
+            }
+            """),
+            // 2. Continuation page also strips unrequested events, localizations, and unfiltered total
+            .init(statusCode: 200, body: """
+            {
+              "data":[
+                {
+                  "type":"appEvents",
+                  "id":"event-1",
+                  "attributes":{"referenceName":"Draft","eventState":"DRAFT"},
+                  "relationships":{"localizations":{"data":[{"type":"appEventLocalizations","id":"loc-1b"}]}}
+                },
+                {
+                  "type":"appEvents",
+                  "id":"event-3",
+                  "attributes":{"referenceName":"Other","eventState":"PAST"},
+                  "relationships":{"localizations":{"data":[{"type":"appEventLocalizations","id":"loc-3"}]}}
+                }
+              ],
+              "included":[
+                {"type":"appEventLocalizations","id":"loc-1b","attributes":{"locale":"fr-FR","name":"Draft FR"}},
+                {"type":"appEventLocalizations","id":"loc-3","attributes":{"locale":"fr-FR","name":"Other FR"}}
+              ],
+              "meta":{"paging":{"total":5,"limit":25}}
+            }
+            """),
+            // 3. No matching event IDs returns empty app_events and omits included_localizations and total
+            .init(statusCode: 200, body: """
+            {
+              "data":[
+                {
+                  "type":"appEvents",
+                  "id":"event-2",
+                  "attributes":{"referenceName":"Past","eventState":"PAST"},
+                  "relationships":{"localizations":{"data":[{"type":"appEventLocalizations","id":"loc-2"}]}}
+                }
+              ],
+              "included":[
+                {"type":"appEventLocalizations","id":"loc-2","attributes":{"locale":"en-US","name":"Past"}}
+              ],
+              "meta":{"paging":{"total":1,"limit":25}}
+            }
+            """)
+        ])
+        let worker = try await appEventsContractWorker(transport: transport)
+
+        let firstPage = try await worker.handleTool(CallTool.Parameters(
+            name: "app_events_list",
+            arguments: [
+                "app_id": .string("app-1"),
+                "event_ids": .string("event-1"),
+                "include": .string("localizations")
+            ]
+        ))
+        #expect(firstPage.isError != true)
+        let firstPayload = try appEventsContractObject(firstPage.structuredContent)
+        #expect(firstPayload["count"] == .int(1))
+        #expect(firstPayload["total"] == nil)
+        #expect(firstPayload["next_url"] == .string(page2URL))
+        let firstLocalizations = try appEventsContractArray(firstPayload["included_localizations"])
+        #expect(firstLocalizations.count == 1)
+        #expect(try appEventsContractObject(firstLocalizations.first)["id"]?.stringValue == "loc-1")
+        #expect(try appEventsContractArray(firstPayload["included_unknown"]).count == 1)
+
+        let secondPage = try await worker.handleTool(CallTool.Parameters(
+            name: "app_events_list",
+            arguments: [
+                "app_id": .string("app-1"),
+                "event_ids": .string("event-1"),
+                "include": .string("localizations"),
+                "next_url": .string(page2URL)
+            ]
+        ))
+        #expect(secondPage.isError != true)
+        let secondPayload = try appEventsContractObject(secondPage.structuredContent)
+        #expect(secondPayload["count"] == .int(1))
+        #expect(secondPayload["total"] == nil)
+        #expect(try appEventsContractObject(try appEventsContractArray(secondPayload["app_events"]).first)["id"]?.stringValue == "event-1")
+        let secondLocalizations = try appEventsContractArray(secondPayload["included_localizations"])
+        #expect(secondLocalizations.count == 1)
+        #expect(try appEventsContractObject(secondLocalizations.first)["id"]?.stringValue == "loc-1b")
+
+        let emptyMatch = try await worker.handleTool(CallTool.Parameters(
+            name: "app_events_list",
+            arguments: [
+                "app_id": .string("app-1"),
+                "event_ids": .string("missing-event"),
+                "include": .string("localizations")
+            ]
+        ))
+        #expect(emptyMatch.isError != true)
+        let emptyPayload = try appEventsContractObject(emptyMatch.structuredContent)
+        #expect(emptyPayload["count"] == .int(0))
+        #expect(emptyPayload["total"] == nil)
+        #expect(emptyPayload["included_localizations"] == nil)
+        #expect(try appEventsContractArray(emptyPayload["app_events"]).isEmpty)
+    }
 }
 
 private func appEventsContractWorker(transport: TestHTTPTransport) async throws -> AppEventsWorker {

@@ -139,7 +139,7 @@
               "appleName": "/data/relationships/placements",
               "disposition": "intentionallyOmitted",
               "reason": "Localization creation and Asset Library placement are separate operations. This legacy create tool does not attach existing placement IDs; prepare and apply placement creation through AssetsWorker after creating the localization so ownership, specification, draft state, and preview checks remain mandatory.",
-              "reviewAtSpec": "4.6"
+              "reviewAtSpec": "4.6.1"
             }
           ]
         }
@@ -453,7 +453,8 @@
           {
             "outputField": "total",
             "operationId": "apps_appEvents_getToManyRelated",
-            "jsonPointer": "/meta/paging/total"
+            "jsonPointer": "/meta/paging/total",
+            "localRole": "Forward Apple's paging total when no unrequested events were filtered out client-side for event_ids; omit unfiltered server totals."
           },
           {
             "outputField": "included_localizations",
@@ -467,7 +468,7 @@
           }
         ]
       },
-      "note": "Current related collection with multi-value state and ID filters, include, bounded nested pagination, paging totals, current event fields, relationship IDs, and included localization projections; partial only because the tool has no outputSchema."
+      "note": "Current related collection with multi-value state and ID filters (plus client-side event_ids and included-localization fallback filtering when Apple ignores filter[id]), include, bounded nested pagination, paging totals, current event fields, relationship IDs, and included localization projections; partial only because the tool has no outputSchema."
     },
     {
       "tool": "app_events_list_localizations",
@@ -487,7 +488,7 @@
               "appleName": "limit[placements]",
               "disposition": "intentionallyOmitted",
               "reason": "Apple 4.5.1 applies this optional limit only to included placements. This existing localization workflow does not request or project placement resources; use assets_list_placements for independently paginated Asset Library placements.",
-              "reviewAtSpec": "4.6"
+              "reviewAtSpec": "4.6.1"
             }
           ]
         }
