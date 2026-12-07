@@ -1062,17 +1062,6 @@
           "condition": "Only when the selected typed action or resource selector traverses this resource. Ownership, inventory and state checks are GET-only; collection reads preserve exact query scope for at most 100 pages and 20,000 resources.",
           "inputs": [
             {
-              "sourceKind": "derived",
-              "derivedFrom": [
-                "app_id",
-                "placement_id",
-                "appEvents_getInstance:/data/id"
-              ],
-              "localRole": "Single event ID from the localization parent, verified in this app before accepting ownership.",
-              "location": "query",
-              "appleName": "filter[id]"
-            },
-            {
               "sourceKind": "fixed",
               "fixedValue": 200,
               "location": "query",
@@ -1085,6 +1074,13 @@
               "appleName": "filter[eventState]",
               "disposition": "intentionallyOmitted",
               "reason": "Event ownership is independent of event state; the matched event is validated after the app-scoped lookup.",
+              "reviewAtSpec": "4.6"
+            },
+            {
+              "location": "query",
+              "appleName": "filter[id]",
+              "disposition": "intentionallyOmitted",
+              "reason": "Live App Store Connect ignores filter[id] on /v1/apps/{id}/appEvents and may omit it from links.next; the app-scoped collection is read in full and matched client-side.",
               "reviewAtSpec": "4.6"
             },
             {
@@ -2914,18 +2910,6 @@
           "condition": "Only when the selected typed action or resource selector traverses this resource. Ownership, inventory and state checks are GET-only; collection reads preserve exact query scope for at most 100 pages and 20,000 resources.",
           "inputs": [
             {
-              "sourceKind": "derived",
-              "derivedFrom": [
-                "app_id",
-                "asset_id",
-                "target_id",
-                "appEvents_getInstance:/data/id"
-              ],
-              "localRole": "Single event ID from the localization parent, verified in this app before accepting ownership.",
-              "location": "query",
-              "appleName": "filter[id]"
-            },
-            {
               "sourceKind": "fixed",
               "fixedValue": 200,
               "location": "query",
@@ -2938,6 +2922,13 @@
               "appleName": "filter[eventState]",
               "disposition": "intentionallyOmitted",
               "reason": "Event ownership is independent of event state; the matched event is validated after the app-scoped lookup.",
+              "reviewAtSpec": "4.6"
+            },
+            {
+              "location": "query",
+              "appleName": "filter[id]",
+              "disposition": "intentionallyOmitted",
+              "reason": "Live App Store Connect ignores filter[id] on /v1/apps/{id}/appEvents and may omit it from links.next; the app-scoped collection is read in full and matched client-side.",
               "reviewAtSpec": "4.6"
             },
             {
@@ -5239,20 +5230,6 @@
               "appleName": "id"
             },
             {
-              "sourceKind": "derived",
-              "derivedFrom": [
-                "app_id",
-                "asset_id",
-                "placement_id",
-                "submission_id",
-                "target_id",
-                "appEvents_getInstance:/data/id"
-              ],
-              "localRole": "Single event ID from the localization parent, verified in this app before accepting ownership.",
-              "location": "query",
-              "appleName": "filter[id]"
-            },
-            {
               "sourceKind": "fixed",
               "fixedValue": 200,
               "location": "query",
@@ -5265,6 +5242,13 @@
               "appleName": "filter[eventState]",
               "disposition": "intentionallyOmitted",
               "reason": "Event ownership is independent of event state; the matched event is validated after the app-scoped lookup.",
+              "reviewAtSpec": "4.6"
+            },
+            {
+              "location": "query",
+              "appleName": "filter[id]",
+              "disposition": "intentionallyOmitted",
+              "reason": "Live App Store Connect ignores filter[id] on /v1/apps/{id}/appEvents and may omit it from links.next; the app-scoped collection is read in full and matched client-side.",
               "reviewAtSpec": "4.6"
             },
             {
@@ -7423,16 +7407,6 @@
               "appleName": "id"
             },
             {
-              "sourceKind": "derived",
-              "derivedFrom": [
-                "preview_id",
-                "appEvents_getInstance:/data/id"
-              ],
-              "localRole": "Single event ID from the localization parent, verified in this app before accepting ownership.",
-              "location": "query",
-              "appleName": "filter[id]"
-            },
-            {
               "sourceKind": "fixed",
               "fixedValue": 200,
               "location": "query",
@@ -7445,6 +7419,13 @@
               "appleName": "filter[eventState]",
               "disposition": "intentionallyOmitted",
               "reason": "Event ownership is independent of event state; the matched event is validated after the app-scoped lookup.",
+              "reviewAtSpec": "4.6"
+            },
+            {
+              "location": "query",
+              "appleName": "filter[id]",
+              "disposition": "intentionallyOmitted",
+              "reason": "Live App Store Connect ignores filter[id] on /v1/apps/{id}/appEvents and may omit it from links.next; the app-scoped collection is read in full and matched client-side.",
               "reviewAtSpec": "4.6"
             },
             {
@@ -10446,16 +10427,6 @@
               "appleName": "id"
             },
             {
-              "sourceKind": "derived",
-              "derivedFrom": [
-                "operation_id",
-                "appEvents_getInstance:/data/id"
-              ],
-              "localRole": "Single event ID from the localization parent, verified in this app before accepting ownership.",
-              "location": "query",
-              "appleName": "filter[id]"
-            },
-            {
               "sourceKind": "fixed",
               "fixedValue": 200,
               "location": "query",
@@ -10468,6 +10439,13 @@
               "appleName": "filter[eventState]",
               "disposition": "intentionallyOmitted",
               "reason": "Event ownership is independent of event state; the matched event is validated after the app-scoped lookup.",
+              "reviewAtSpec": "4.6"
+            },
+            {
+              "location": "query",
+              "appleName": "filter[id]",
+              "disposition": "intentionallyOmitted",
+              "reason": "Live App Store Connect ignores filter[id] on /v1/apps/{id}/appEvents and may omit it from links.next; the app-scoped collection is read in full and matched client-side.",
               "reviewAtSpec": "4.6"
             },
             {

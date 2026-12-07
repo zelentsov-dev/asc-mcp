@@ -77,11 +77,11 @@ struct BuildUploadsManifestContractTests {
 
         let pin = try #require(manifest.index.optionalInputCoveragePin)
         #expect(pin.total == 4_562)
-        #expect(pin.bound == 1_378)
+        #expect(pin.bound == 1_373)
         #expect(pin.internalControl == 40)
-        #expect(pin.intentionallyOmitted == 3_144)
+        #expect(pin.intentionallyOmitted == 3_149)
         #expect(pin.unclassified == 0)
-        #expect(pin.identitySHA256 == "680a0bd2f5ef10a5ce67de42ede8efaf3364433171fed2bb972ab0927f821d80")
+        #expect(pin.identitySHA256 == "4277d8869e8dd5e06d0f81935e3e12654ca07e824ea16710b746f32e6c321136")
     }
 
     @Test("operation methods paths statuses and effects are exact")

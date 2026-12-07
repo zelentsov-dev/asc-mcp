@@ -257,6 +257,132 @@ struct AssetPlacementExecutionTests {
         #expect(await transport.requestCount() == 0)
     }
 
+    @Test("App event placements succeed when an app has multiple events and reject foreign events")
+    func appEventLocalizationOwnershipAndPreparation() async throws {
+        let pastEvent = #"{"type":"appEvents","id":"past-event","attributes":{"eventState":"PAST"}}"#
+        let draftEvent = #"{"type":"appEvents","id":"draft-event","attributes":{"eventState":"DRAFT"}}"#
+        let otherEvent = #"{"type":"appEvents","id":"other-event","attributes":{"eventState":"PAST"}}"#
+        let eventLocalization = #"{"type":"appEventLocalizations","id":"event-loc","attributes":{"locale":"en-US"},"relationships":{"appEvent":{"data":{"type":"appEvents","id":"draft-event"}}}}"#
+        let iosVersions = #"{"data":[{"type":"appStoreVersions","id":"ver-1","attributes":{"platform":"IOS","appVersionState":"PREPARE_FOR_SUBMISSION"}}]}"#
+        let eventPlacement = #"{"type":"appAssetLibraryPlacements","id":"event-place-1","attributes":{"placementType":"screenshot","placementGroup":"phone"},"relationships":{"image":{"data":{"type":"appAssetLibraryImages","id":"replacement"}},"appEventLocalization":{"data":{"type":"appEventLocalizations","id":"event-loc"}}}}"#
+        let nextPageURL = "https://api.appstoreconnect.apple.com/v1/apps/app/appEvents?cursor=page2&limit=200"
+
+        // 1. assets_list_placements succeeds across multi-page /v1/apps/{id}/appEvents without filter[id]
+        let listTransport = TestHTTPTransport(responses: [
+            response(document(eventLocalization)),
+            response(document(draftEvent)),
+            response(#"{"data":[\#(pastEvent)],"links":{"next":"\#(nextPageURL)"}}"#),
+            response(collection([draftEvent])),
+            response(iosVersions),
+            response(collection([eventPlacement]))
+        ])
+        let (listWorker, _, listRoot) = try await workers(listTransport)
+        defer { try? FileManager.default.removeItem(at: listRoot) }
+
+        let listed = try await listWorker.handleTool(.init(name: "assets_list_placements", arguments: [
+            "app_id": .string("app"),
+            "target_type": .string("appEventLocalization"),
+            "target_id": .string("event-loc")
+        ]))
+        #expect(listed.isError != true)
+        #expect(listed.structuredContent?.objectValue?["count"] == .int(1))
+        let listRequests = await listTransport.recordedRequests()
+        let appEventListRequests = listRequests.filter { $0.url?.path == "/v1/apps/app/appEvents" }
+        #expect(appEventListRequests.count == 2)
+        #expect(appEventListRequests.allSatisfy { !($0.url?.query?.contains("filter") ?? false) })
+
+        // 2. assets_prepare_change(create_placement) succeeds when appEvents returns [pastEvent, draftEvent]
+        let eventCatalog = catalog.replacingOccurrences(
+            of: #""featureId":"CUSTOM_PRODUCT_PAGES""#,
+            with: #""featureId":"IN_APP_EVENTS","placementPolicies":[{"placementType":"screenshot","groupLimits":[{"groupIds":["phone"],"maxCount":3}]}]},{"featureId":"CUSTOM_PRODUCT_PAGES""#
+        )
+        let prepareTransport = TestHTTPTransport(responses: [
+            response(library), response(library), response(collection([eventCatalog])),
+            response(document(eventLocalization)), response(document(draftEvent)),
+            response(collection([pastEvent, draftEvent])), response(iosVersions),
+            response(collection([]))
+        ] + ownedAssetInventory())
+        let (prepareWorker, _, prepareRoot) = try await workers(prepareTransport)
+        defer { try? FileManager.default.removeItem(at: prepareRoot) }
+
+        let prepared = try await prepare(prepareWorker, arguments: [
+            "app_id": .string("app"),
+            "action": .string("create_placement"),
+            "asset_kind": .string("image"),
+            "asset_id": .string("replacement"),
+            "target_type": .string("appEventLocalization"),
+            "target_id": .string("event-loc"),
+            "placement_type": .string("screenshot"),
+            "placement_group": .string("phone")
+        ])
+        #expect(prepared.isError != true)
+        #expect(prepared.structuredContent?.objectValue?["writes_performed"] == .bool(false))
+        #expect(await prepareTransport.recordedRequests().allSatisfy { $0.httpMethod == "GET" })
+
+        // 3. assets_list_placements and assets_prepare_change still reject foreign events when only [otherEvent] is returned
+        let foreignListTransport = TestHTTPTransport(responses: [
+            response(document(eventLocalization)),
+            response(document(draftEvent)),
+            response(collection([otherEvent]))
+        ])
+        let (foreignListWorker, _, foreignListRoot) = try await workers(foreignListTransport)
+        defer { try? FileManager.default.removeItem(at: foreignListRoot) }
+
+        let foreignList = try await foreignListWorker.handleTool(.init(name: "assets_list_placements", arguments: [
+            "app_id": .string("app"),
+            "target_type": .string("appEventLocalization"),
+            "target_id": .string("event-loc")
+        ]))
+        #expect(foreignList.isError == true)
+        #expect(foreignList.structuredContent?.objectValue?["error"]?.stringValue?.contains("Event does not belong to this app") == true)
+
+        let foreignPrepareTransport = TestHTTPTransport(responses: [
+            response(library), response(library), response(collection([eventCatalog])),
+            response(document(eventLocalization)), response(document(draftEvent)),
+            response(collection([otherEvent]))
+        ])
+        let (foreignPrepareWorker, _, foreignPrepareRoot) = try await workers(foreignPrepareTransport)
+        defer { try? FileManager.default.removeItem(at: foreignPrepareRoot) }
+
+        let foreignPrepare = try await foreignPrepareWorker.handleTool(.init(name: "assets_prepare_change", arguments: [
+            "app_id": .string("app"),
+            "action": .string("create_placement"),
+            "asset_kind": .string("image"),
+            "asset_id": .string("replacement"),
+            "target_type": .string("appEventLocalization"),
+            "target_id": .string("event-loc"),
+            "placement_type": .string("screenshot"),
+            "placement_group": .string("phone")
+        ]))
+        #expect(foreignPrepare.isError == true)
+        #expect(foreignPrepare.structuredContent?.objectValue?["error"]?.stringValue?.contains("Event does not belong to this app") == true)
+        #expect(await foreignPrepareTransport.recordedRequests().allSatisfy { $0.httpMethod == "GET" })
+
+        // 4. assets_prepare_change still rejects owned events that are not in an editable draft state
+        let pastLocalization = #"{"type":"appEventLocalizations","id":"past-loc","attributes":{"locale":"en-US"},"relationships":{"appEvent":{"data":{"type":"appEvents","id":"past-event"}}}}"#
+        let nonEditableTransport = TestHTTPTransport(responses: [
+            response(library), response(library), response(collection([eventCatalog])),
+            response(document(pastLocalization)), response(document(pastEvent)),
+            response(collection([pastEvent, draftEvent]))
+        ])
+        let (nonEditableWorker, _, nonEditableRoot) = try await workers(nonEditableTransport)
+        defer { try? FileManager.default.removeItem(at: nonEditableRoot) }
+
+        let nonEditablePrepare = try await nonEditableWorker.handleTool(.init(name: "assets_prepare_change", arguments: [
+            "app_id": .string("app"),
+            "action": .string("create_placement"),
+            "asset_kind": .string("image"),
+            "asset_id": .string("replacement"),
+            "target_type": .string("appEventLocalization"),
+            "target_id": .string("past-loc"),
+            "placement_type": .string("screenshot"),
+            "placement_group": .string("phone")
+        ]))
+        #expect(nonEditablePrepare.isError == true)
+        #expect(nonEditablePrepare.structuredContent?.objectValue?["error"]?.stringValue?.contains("supported editable draft state") == true)
+        #expect(await nonEditableTransport.recordedRequests().allSatisfy { $0.httpMethod == "GET" })
+    }
+
     private var category: String { "APP_SCREENSHOTS_AND_PREVIEWS" }
     private var createArguments: [String: Value] {
         ["app_id": .string("app"), "action": .string("create_placement"), "asset_kind": .string("image"),
